@@ -1,0 +1,37 @@
+name: "Hooti Tâm Sự Bot — Chạy 24/7 trên GitHub Actions"
+
+on:
+  schedule:
+    - cron: "0 */5 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: hooti-tamsu-bot-live
+  cancel-in-progress: true
+
+jobs:
+  run-discord-bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+
+    steps:
+      - name: Checkout mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài đặt Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Cài đặt thư viện
+        run: pip install -r requirements.txt
+
+      - name: Chạy Bot Tâm Sự 24/7
+        env:
+          DISCORD_BOT_TOKEN: ${{ secrets.DISCORD_BOT_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: "gemini-2.5-flash"
+          LOBBY_CHANNEL_NAME: "goc-tam-su"
+          SESSION_TTL_HOURS: "24"
+        run: python -m src.bot --max-run-minutes 330
