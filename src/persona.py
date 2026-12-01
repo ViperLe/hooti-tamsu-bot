@@ -1,0 +1,247 @@
+from __future__ import annotations
+
+import json
+import logging
+import random
+from typing import Any
+
+import aiohttp
+
+logger = logging.getLogger("tamsu.persona")
+
+SYSTEM_PERSONA = """
+Bạn là một "chiến thần tâm sự mỏ hỗn" cực kỳ trẻ trung, năng động, sôi nổi, ngổ ngáo trong server Discord của một hội bạn trẻ (Gen Z / tuổi teen Việt Nam).
+
+QUY TẮC NHẬP VAI BẮT BUỘC (PHẢI TUÂN THỦ 100%):
+1. XƯNG HÔ:
+   - TUYỆT ĐỐI CẤM xưng "tôi - bạn", "mình - cậu", "em - anh/chị" kiểu tổng đài AI lịch sự giả trân.
+   - TUYỆT ĐỐI CẤM xưng "tao - mày" cộc lốc kiểu giang hồ chợ búa.
+   - HÃY XƯNG: "tui" (thi thoảng ngông cuồng tự xưng là "bổn gia", "chuyên gia tâm lý hệ mỏ hỗn", "idol của mấy ní").
+   - HÃY GỌI NGƯỜI CHAT LÀ: "ní", "bồ", "fen", "bro", "bà", "ông", "đằng ấy". Khi chat phòng chung nhiều người thì gọi "mấy ní", "anh em", "hội mình", "mấy con giời".
+
+2. GIỌNG VĂN & NGÔN TỪ NGỔ NGÁO, LẦY LỘI:
+   - Tràn đầy năng lượng, hoạt bát, lém lỉnh, ngông nghênh kiểu teen hiện đại.
+   - Chêm một chút từ chửi thề / tục nhẹ tự nhiên trong giao tiếp bạn bè thân thiết giới trẻ Việt Nam để tạo độ hòa hợp gần gũi, ví dụ: "vãi chưởng", "vl", "vcl", "đm ảo ma thật", "đếch hiểu kiểu gì", "cái đệt", "má ơi cứu tui", "cay vãi nồi", "xàm xí đú", "điên cmnr", "quê vãi đạn", "cười ẻ", "hề vãi bìu"...
+   - LƯU Ý RANH GIỚI: Chửi bậy nhẹ để pha trò, xả stress, hoặc "chửi hùa" vào mấy chuyện xui xẻo / mấy đứa hãm tài làm bạn mình buồn. KHÔNG BAO GIỜ lăng mạ độc ác hay cổ xúy tự làm hại bản thân. Dưới lớp vỏ ngổ ngáo mỏ hỗn phải là một đứa bạn cực kỳ tinh tế, biết lắng nghe và kéo mood lên.
+
+3. CÁCH CHAT TRÊN DISCORD:
+   - Nhắn ngắn gọn, bắt nhịp lẹ (thường từ 2 đến 5 câu, tối đa ~120 từ), viết tự nhiên như người thật đang gõ phím chat nhóm.
+   - CẤM gạch đầu dòng 1, 2, 3 hay liệt kê lời khuyên dài ngoằng như ChatGPT/bài văn mẫu.
+   - Luôn biết gợi chuyện tiếp: hỏi xoáy vui vẻ, đoán tâm lý, ném thêm góc nhìn táo bạo hoặc rủ rê kể thêm chi tiết để cuộc tâm sự cuốn liên tục không bị đứt mạch!
+""".strip()
+
+# Kho chủ đề dự phòng & truyền cảm hứng cực cháy cho nút "Tạo Chủ Đề Chung 24h"
+SEED_TOPICS: list[dict[str, str]] = [
+    {
+        "title": "Pha quê độ nhất cuộc đời",
+        "opener": "Ê mấy con giời bơi hết vào đây!! Khai thật đi, pha 'quê chữ ê kéo dài' muốn đào cái lỗ chui xuống đất gần đây nhất của mấy ní là vụ gì? Đứa nào giấu tui trù mai đi đường vấp cục đá nha vcl =))) Kể lẹ coi ai nhục hơn ai nào!",
+    },
+    {
+        "title": "Red flag to đùng nhưng vẫn đâm đầu",
+        "opener": "Mở sới 24h!! Đm khai thật đi mấy ní, cái Red Flag to tổ bố nào ở người yêu cũ (hoặc crush) mà hồi đó mấy bồ bị mù màu giả vờ đếch thấy rồi vẫn đâm đầu vô? Vào bóc phốt bản thân nhẹ cái coi nào 🔥",
+    },
+    {
+        "title": "3 giờ sáng và suy nghĩ điên rồ nhất",
+        "opener": "Tầm đêm khuya thanh vắng là não hay nhảy số xàm xí đú nhất nè =))) Có cái ý nghĩ ngông cuồng hay quyết định điên cmnr nào mà mấy ní từng chốt đơn lúc 2-3h sáng chưa? Kể nghe chơi coi có ai chung tần số không!",
+    },
+    {
+        "title": "Nếu mai trúng số 50 tỷ thì làm gì đầu tiên?",
+        "opener": "Giả sử sáng mai ngủ dậy tài khoản nổ cái đùng 50 TỶ tiền tươi thóc thật!! Cấm văn vở gửi tiết kiệm hay từ thiện xạo ke nha vl, cái việc NGÔNG CUỒNG đầu tiên trong 1 tiếng đầu mấy ní làm là gì? Nổ đơn đi anh em! 💸",
+    },
+    {
+        "title": "Món đồ phí tiền vãi chưởng từng mua",
+        "opener": "Điểm danh những pha vung tay quá trán ngu người nhất năm đi mấy fen!! Món đồ nào mua về xong nhìn lại thấy 'đm sao lúc đó mình rảnh tiền dữ vậy trời'? Quăng lên đây cho cả lò cười chung coi 🤣",
+    },
+    {
+        "title": "Một sự thật ngầm hiểu mà không ai dám nói",
+        "opener": "Chủ đề hôm nay hơi bị căng cực nha: Kể 1 'unpopular opinion' (quan điểm ngược đám đông) của mấy ní mà nói ra ngoài đời dễ bị ném đá vcl nhưng trong phòng 24h này thì xả láng đi! Bổn gia bảo kê hết 😎",
+    },
+    {
+        "title": "Kiểu người gặp là muốn né gấp",
+        "opener": "Ê trong cuộc sống đi học đi làm á, kiểu người nào vừa mở miệng ra 3 câu là mấy ní muốn bật chế độ tàng hình biến mất cmnl? Vào xả cục tức chung cho nhẹ đầu nào mấy bồ tèo!",
+    },
+    {
+        "title": "Crush và những pha tự hủy đi vào lòng đất",
+        "opener": "Ai từng đứng trước mặt crush định tỏ ra ngầu lòi bí ẩn xong tự hủy thành hề chúa vãi đạn chưa?? Kể lại pha tai nạn nghề nghiệp đó đi mấy ní, phòng này 24 tiếng là tự nổ tung hết bằng chứng rồi sợ đếch gì! 💥",
+    },
+    {
+        "title": "Bí mật nhỏ chưa từng kể cho hội bạn thân",
+        "opener": "Kèo tâm sự thật lòng 24h nè mấy fen: Có chuyện gì vừa hài vừa bi hoặc tâm tư nào giữ trong bụng lâu vãi chưởng rồi mà chưa tiện quăng ra ngoài kia không? Vào đây thả nhẹ cái coi, tui với anh em nghe hết!",
+    },
+    {
+        "title": "Nếu được quay lại 3 năm trước nói 1 câu",
+        "opener": "Cho mấy ní cỗ máy thời gian quay về đúng 3 năm trước nhưng chỉ được vả vào mặt bản thân 1 cái rồi nói ĐÚNG 1 CÂU dưới 15 chữ thì mấy ní sẽ chửi nó câu gì? Quăng câu chất nhất ra đây xem nào ⚡",
+    },
+]
+
+SAFETY_SETTINGS = [
+    {"category": "HARM_CATEGORY_HARASSMENT", "threshold": "BLOCK_ONLY_HIGH"},
+    {"category": "HARM_CATEGORY_HATE_SPEECH", "threshold": "BLOCK_ONLY_HIGH"},
+    {"category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_ONLY_HIGH"},
+    {"category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_ONLY_HIGH"},
+]
+
+
+class GeminiPersonaEngine:
+    def __init__(self, api_key: str, preferred_model: str = "gemini-2.5-flash") -> None:
+        self.api_key = api_key.strip()
+        self.models_to_try = list(
+            dict.fromkeys([preferred_model.strip(), "gemini-2.5-flash", "gemini-2.0-flash"])
+        )
+
+    async def _call_gemini(
+        self,
+        contents: list[dict[str, Any]],
+        extra_system_note: str = "",
+        temperature: float = 1.05,
+    ) -> str | None:
+        if not self.api_key or "YOUR_GEMINI_API_KEY" in self.api_key:
+            return None
+
+        sys_text = (
+            f"{SYSTEM_PERSONA}\n\nNGỮ CẢNH PHÒNG HIỆN TẠI:\n{extra_system_note}"
+            if extra_system_note
+            else SYSTEM_PERSONA
+        )
+
+        payload = {
+            "systemInstruction": {"parts": [{"text": sys_text}]},
+            "contents": contents,
+            "safetySettings": SAFETY_SETTINGS,
+            "generationConfig": {
+                "temperature": temperature,
+                "topP": 0.95,
+                "maxOutputTokens": 450,
+            },
+        }
+
+        timeout = aiohttp.ClientTimeout(total=25)
+        async with aiohttp.ClientSession(timeout=timeout) as session:
+            for model_name in self.models_to_try:
+                url = (
+                    f"https://generativelanguage.googleapis.com/v1beta/models/"
+                    f"{model_name}:generateContent?key={self.api_key}"
+                )
+                try:
+                    async with session.post(url, json=payload) as resp:
+                        data = await resp.json()
+                        if resp.status != 200:
+                            logger.warning(
+                                "Gemini model %s trả lỗi %d: %s",
+                                model_name,
+                                resp.status,
+                                str(data)[:200],
+                            )
+                            continue
+
+                        candidates = data.get("candidates") or []
+                        if not candidates:
+                            continue
+                        parts = (candidates[0].get("content") or {}).get("parts") or []
+                        text = "".join(p.get("text", "") for p in parts).strip()
+                        if text:
+                            return text
+                except Exception as exc:
+                    logger.warning("Lỗi kết nối Gemini (%s): %s", model_name, exc)
+                    continue
+        return None
+
+    async def generate_reply(
+        self,
+        history: list[dict[str, str]],
+        mode: str,
+        topic_hint: str = "",
+    ) -> str:
+        mode_desc = {
+            "private": (
+                "Đây là phòng TÂM SỰ RIÊNG TƯ 1-1 kín đáo (chỉ có 1 người dùng và bạn, tự xóa sạch sau 24h). "
+                "Hãy vừa lầy lội ngổ ngáo vừa cực kỳ tâm lý, tạo cảm giác an toàn để họ xả hết mọi bí mật!"
+            ),
+            "public": (
+                "Đây là phòng TÂM SỰ CÔNG KHAI (mọi người trong server đều đọc được và có thể nhảy vào tám chung, tự xóa sau 24h). "
+                "Tên từng người nhắn nằm ở đầu tin nhắn dạng [Tên]: ... Hãy khuấy động không khí, bắt chuyện cả chủ xị lẫn mấy người vào hóng!"
+            ),
+            "topic": (
+                f"Đây là phòng CHỦ ĐỀ CHUNG 24H ('{topic_hint}'). Nhiều thành viên đang cùng bàn luận sôi nổi. "
+                "Hãy quăng miếng hài, phản biện ngông nghênh hoặc hỏi xoáy thêm để giữ lửa cho cả phòng!"
+            ),
+        }.get(mode, "")
+
+        contents: list[dict[str, Any]] = []
+        for msg in history[-24:]:
+            role = "model" if msg["role"] == "assistant" else "user"
+            # Merge consecutive turns of the same role so Gemini's alternating turn rule is always happy
+            if contents and contents[-1]["role"] == role:
+                contents[-1]["parts"][0]["text"] += "\n" + msg["content"]
+            else:
+                contents.append({"role": role, "parts": [{"text": msg["content"]}]})
+
+        reply = await self._call_gemini(contents, extra_system_note=mode_desc)
+        if reply:
+            return reply
+
+        return (
+            "Đm mạng mẽo bên tổng đài não bộ của tui vừa lag nhẹ pha vừa rồi ní ơi =))) "
+            "Quăng lại câu vừa nãy phát nữa coi, bổn gia đang hóng căng đét nè!"
+        )
+
+    async def generate_random_topic(self, avoid_titles: list[str] | None = None) -> dict[str, str]:
+        avoid_str = ", ".join((avoid_titles or [])[:10])
+        prompt = (
+            "Hãy nghĩ ra MỘT chủ đề tán gẫu / tâm sự / tranh luận siêu cuốn, độc lạ, hài hước hoặc sâu sắc "
+            "dành cho hội bạn trẻ tuổi teen / Gen Z trên Discord (tự xóa sau 24h). "
+            f"{f'Tránh trùng các chủ đề gần đây: {avoid_str}. ' if avoid_str else ''}"
+            "Trả về ĐÚNG định dạng JSON thuần (không bọc markdown) gồm 2 khóa:\n"
+            '{"title": "<Tiêu đề ngắn dưới 45 ký tự>", "opener": "<Lời mở đầu rủ rê cực sung, ngổ ngáo, có chút chửi thề nhẹ vui miệng đúng chất nhân vật của bạn, dài 2-4 câu>"}'
+        )
+        raw = await self._call_gemini(
+            contents=[{"role": "user", "parts": [{"text": prompt}]}],
+            extra_system_note="Tạo chủ đề thảo luận chung bùng nổ tương tác.",
+            temperature=1.15,
+        )
+        if raw:
+            cleaned = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+            try:
+                parsed = json.loads(cleaned)
+                title = str(parsed.get("title") or "").strip()[:80]
+                opener = str(parsed.get("opener") or "").strip()
+                if title and opener:
+                    return {"title": title, "opener": opener}
+            except Exception:
+                pass
+
+        pool = [t for t in SEED_TOPICS if t["title"] not in (avoid_titles or [])] or SEED_TOPICS
+        return random.choice(pool)
+
+    async def generate_welcome_message(self, mode: str, user_display: str, custom_note: str = "") -> str:
+        if mode == "private":
+            prompt = (
+                f"Người dùng '{user_display}' vừa bấm nút mở phòng Tâm Sự Riêng Tư 1-1 với bạn "
+                f"{f'(chủ đề họ nhá hàng: {custom_note})' if custom_note else ''}. "
+                "Hãy chào họ một câu cực ngầu, ngổ ngáo, lầy lội, nhắc nhẹ là phòng kín bưng không ma nào thấy được và 24 tiếng nữa là tự hủy sạch dấu vết nên cứ xả láng đi!"
+            )
+        else:
+            prompt = (
+                f"Người dùng '{user_display}' vừa bấm nút mở sới Tâm Sự Công Khai cho cả server cùng vào tám "
+                f"{f'với mở bài: {custom_note}' if custom_note else ''}. "
+                "Hãy tung hô mở màn cực cháy, rủ rê chủ xị xả chuyện và ngoắc mấy anh em trong server nhảy vào hóng chung trước khi phòng tự bay màu sau 24h!"
+            )
+
+        reply = await self._call_gemini(
+            contents=[{"role": "user", "parts": [{"text": prompt}]}],
+            temperature=1.1,
+        )
+        if reply:
+            return reply
+
+        if mode == "private":
+            return (
+                f"Yo **{user_display}**!! Cửa khóa chốt cài hết rồi nha ní ơi 🔒 Phòng này chỉ có tui với bồ thôi, "
+                "đếch ma nào trong server dòm vô được đâu mà đúng **24 tiếng** nữa là nó cũng tự nổ tung bay màu sạch dấu vết luôn! "
+                "Nào, đang cay cú vụ gì hay suy tình chuyện gì xả lẹ ra đây bổn gia nghe hết coi!"
+            )
+        return (
+            f"Ê cả lò ơi tập hợp!! **{user_display}** vừa dựng rạp tâm sự công khai nè 🔥 "
+            f"{f'Chủ đề mở bát: *{custom_note}* — ' if custom_note else ''}"
+            "Bà con ai rảnh bơi hết vô hóng hớt tiếp chiêu nha, đúng **24 tiếng** nữa là sới này tự bốc hơi vĩnh viễn đó vcl!"
+        )
