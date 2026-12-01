@@ -347,11 +347,14 @@ class TamSuBot(commands.Bot):
                 reason="Khởi tạo kênh sảnh Bot Tâm Sự 24h",
             )
         else:
-            await channel.edit(
-                topic="🔒 Kênh chỉ bấm nút tạo phòng tâm sự & chủ đề chung — Tự động xóa sạch sau 24 giờ!",
-                overwrites=overwrites,
-                reason="Cập nhật khóa quyền kênh sảnh Bot Tâm Sự 24h",
-            )
+            try:
+                await channel.edit(
+                    topic="🔒 Kênh chỉ bấm nút tạo phòng tâm sự & chủ đề chung — Tự động xóa sạch sau 24 giờ!",
+                    overwrites=overwrites,
+                    reason="Cập nhật khóa quyền kênh sảnh Bot Tâm Sự 24h",
+                )
+            except discord.Forbidden:
+                logger.warning("Bot chưa có quyền Manage Channels để khóa tự động kênh #%s", channel_name)
 
         # Tìm bảng nút điều khiển đã ghim sẵn trên kênh (để khi GitHub Actions chuyển ca không bị đăng lại bảng mới!)
         panel_msg = None
@@ -660,6 +663,18 @@ class TamSuBot(commands.Bot):
 
     @tasks.loop(seconds=30)
     async def cleanup_loop(self) -> None:
+        # Tự động dựng kênh sảnh ngay khi người dùng vừa cấp quyền Administrator cho Bot
+        for guild in self.guilds:
+            if not self.store.get_lobby(guild.id):
+                try:
+                    lobby_ch = await self.ensure_lobby_channel(guild, self.default_lobby_name)
+                    await self.recover_existing_threads(guild, lobby_ch)
+                    logger.info("Đã tự động tạo thành công kênh sảnh #%s tại %s!", lobby_ch.name, guild.name)
+                except discord.Forbidden:
+                    pass
+                except Exception as exc:
+                    logger.debug("Chờ cấp quyền tạo sảnh ở %s: %s", guild.name, exc)
+
         now = int(time.time())
 
         for sess in self.store.get_due_warnings(now, warn_before_sec=900):
@@ -706,7 +721,6 @@ def create_bot_from_env(max_run_minutes: Optional[int] = None) -> tuple[TamSuBot
         description="Tạo (hoặc làm mới) kênh sảnh Tâm Sự khóa chat chỉ hiện các nút chức năng",
     )
     @app_commands.describe(ten_kenh="Tên kênh sảnh muốn tạo (mặc định: goc-tam-su)")
-    @app_commands.default_permissions(manage_channels=True)
     async def setup_tamsu_slash(
         interaction: discord.Interaction, ten_kenh: Optional[str] = None
     ) -> None:
