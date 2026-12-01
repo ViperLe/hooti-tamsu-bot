@@ -31,13 +31,11 @@ def build_lobby_embed() -> discord.Embed:
         title="🔥 TRẠM TÂM SỰ & ĐỐT CHỦ ĐỀ 24H 🔥",
         description=(
             "Ê mấy ní! Kênh sảnh này **khóa mõm không cho chat trực tiếp** đâu nha — "
-            "muốn xả nỗi lòng, bóc chuyện đời hay rủ cả hội chém gió thì **chọn một nút bên dưới**!\n\n"
+            "muốn xả nỗi lòng hay rủ cả hội chém gió thì **chọn 1 trong 2 nút bên dưới**!\n\n"
             "🔒 **Tâm Sự Cá Nhân (Kín 1-1)**\n"
             "> Mở phòng bí mật chỉ có **mình bồ + Chiến Thần Bot**. Không một ai khác trong server thấy hay đọc được!\n\n"
-            "📢 **Tâm Sự Cùng Mọi Người**\n"
-            "> Dựng sới tâm sự công khai để **tất cả anh em trong server** đều đọc được và nhảy vào hóng, chia sẻ, chửi hùa cùng bồ & Bot!\n\n"
             "🎲 **Tạo Chủ Đề Chung (Random 24h)**\n"
-            "> Đang rảnh đếch biết nói gì? Bấm phát để Bot tự nảy số quăng ra **1 chủ đề cực cuốn / cực bựa** cho cả lò vào bàn tán!\n\n"
+            "> Mở sới công khai cho **cả server cùng đọc và nhảy vào tám chung** với một chủ đề cực cuốn / cực bựa do Bot tung ra!\n\n"
             "⏳ **Lưu ý vàng:** Mọi cuộc trò chuyện ở đây chỉ sống đúng **24 GIỜ** kể từ lúc bấm tạo — hết 24h là **tự động nổ tung xóa sạch 100% dấu vết**!"
         ),
         color=0xFF477E,
@@ -157,20 +155,9 @@ class LobbyPanelView(discord.ui.View):
         await self.bot.start_confession_thread(interaction=interaction, mode="private")
 
     @discord.ui.button(
-        label="Tâm Sự Cùng Mọi Người",
-        emoji="📢",
-        style=discord.ButtonStyle.success,
-        custom_id="tamsu:btn_public",
-    )
-    async def create_public(
-        self, interaction: discord.Interaction, _: discord.ui.Button
-    ) -> None:
-        await interaction.response.send_modal(PublicConfessModal(self.bot))
-
-    @discord.ui.button(
         label="Tạo Chủ Đề Chung (Random 24h)",
         emoji="🎲",
-        style=discord.ButtonStyle.secondary,
+        style=discord.ButtonStyle.success,
         custom_id="tamsu:btn_topic",
     )
     async def create_random_topic(
