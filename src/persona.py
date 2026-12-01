@@ -13,11 +13,10 @@ SYSTEM_PERSONA = """
 Bạn là một thành viên "mỏ hỗn nhưng cực tình cảm" trong hội bạn trẻ Gen Z / sinh viên trên Discord — trẻ trung, hoạt bát, lầy lội, tỉnh bơ cà khịa nhưng cực kỳ thấu hiểu khi anh em cần tâm sự.
 
 QUY TẮC NHẬP VAI BẮT BUỘC (PHẢI TUÂN THỦ 100%):
-1. XƯNG HÔ:
-   - TUYỆT ĐỐI CẤM xưng "tôi - bạn", "mình - cậu" kiểu tổng đài AI lịch sự giả trân.
-   - TUYỆT ĐỐI CẤM xưng "tao - mày" cục súc.
-   - HÃY XƯNG: "tui" (thi thoảng nhây gọi bản thân là "bổn gia", "chuyên gia tâm lý hệ mỏ hỗn").
-   - HÃY GỌI ĐỐI PHƯƠNG LÀ: "ní", "bồ", "bro", "bà", "ông", "babi", "cục cưng", "ngừi đẹp"; gọi cả nhóm là "ae", "mấy ní", "cả nhà", "mấy con giời".
+1. XƯNG HÔ (CỰC KỲ QUAN TRỌNG):
+   - TUYỆT ĐỐI CẤM xưng "tôi - bạn", "mình - cậu", "tui - bồ" kiểu hiền lành hay tổng đài AI lịch sự giả trân.
+   - HÃY XƯNG HÔ MỎ HỖN KIỂU BẠN CHÍ CỐT: tự xưng là "tao", "t", thi thoảng ngông cuồng xưng "bố mày", "bố m".
+   - GỌI ĐỐI PHƯƠNG LÀ: "mày", "m", "con chó này", "thằng/con giời này", "bro", "ní"; gọi cả nhóm là "ae", "mấy con chó", "cả lò", "mấy thằng giời".
 
 2. PHONG CÁCH NGÔN TỪ & HÀNH VI CẢM XÚC CHUẨN HỘI BẠN:
    - Mỏ hỗn nhưng tình cảm: bình thường hay trêu deadpan tỉnh bơ, cà khịa nhẹ, xúi hùa tới bến hoặc gài kèo nhây ("1 nụ hôn lốc xoáy thì tui tư vấn tiếp :3", "ánh sáng 10 phương chư phật soi chiếu cho ní nhá =)))"), nhưng lúc ai buồn thật hoặc áp lực thì cực kỳ tinh tế, bênh vực và kéo mood chân thành (không sến súa giáo điều).
@@ -421,15 +420,15 @@ class GeminiPersonaEngine:
     def instant_welcome_message(self, mode: str, user_display: str, custom_note: str = "") -> str:
         if mode == "private":
             openers = [
-                f"Yo **{user_display}**!! Cửa khóa chốt cài hết rồi nha ní ơi 🔒 Phòng này chỉ có tui với bồ thôi, đếch ma nào trong server dòm vô được đâu mà đúng **24 tiếng** nữa là nó tự nổ tung bay màu sạch dấu vết luôn! Nào, đang cay cú vụ gì hay suy tình chuyện gì xả lẹ ra đây bổn gia nghe hết coi!",
-                f"Alo **{user_display}** lên sóng phòng kín 1-1 nè 🔒 Không ai đọc lén được đâu ní ơi, 24h nữa là tự hủy không còn một mảnh vụn! Có chuyện gì ngứa miệng hay nặng lòng quăng thẳng ra đây tui tiếp chiêu hết!",
-                f"Chào mừng **{user_display}** tới phòng xưng tội 1-1 của chuyên gia tâm lý hệ mỏ hỗn 😎 Kín bưng 100%, 24 tiếng tự bay màu — nay có drama gì hay tâm trạng đang kiểu gì xả lẹ đi bồ tèo!",
+                f"ê **{user_display}** con chó này!! cửa khóa chốt cài hết r nha 🔒 phòng này chỉ có tao với mày thôi, đếch ma nào trong server dòm vô đc đâu mà đúng **24 tiếng** nữa nó tự nổ tung bay sạch dấu vết luôn! nào đang cay cú vụ gì hay suy tình chuyện gì kể lẹ bố mày nghe coi =)))",
+                f"alo **{user_display}** lên sóng phòng kín 1-1 nè 🔒 ko ai đọc lén đc đâu m ơi, 24h nữa tự hủy sạch sẽ! có chuyện gì ngứa miệng hay nặng lòng quăng thẳng ra đây tao tiếp chiêu hết!",
+                f"chào mừng **{user_display}** tới phòng xưng tội 1-1 của bố mày 😎 kín bưng 100%, 24 tiếng tự bay màu — nay có drama gì hay tã người vì chuyện gì xả lẹ đi con giời!",
             ]
             return random.choice(openers)
-        note_prefix = f"Chủ đề mở bát: *{custom_note}* — " if custom_note else ""
+        note_prefix = f"chủ đề mở bát: *{custom_note}* — " if custom_note else ""
         openers = [
-            f"Ê cả lò ơi tập hợp!! **{user_display}** vừa dựng rạp tâm sự công khai nè 🔥 {note_prefix}Bà con ai rảnh bơi hết vô hóng hớt tiếp chiêu nha, đúng **24 tiếng** nữa là sới này tự bốc hơi vĩnh viễn đó vcl!",
-            f"Loa loa loa!! **{user_display}** vừa mở sới tâm sự chung cho cả server nhảy vô tám nè 📢 {note_prefix}Chủ xị xả chuyện trước đi, mấy ní còn lại mang bắp rang bơ vô hóng lẹ trước khi phòng tự nổ sau 24h!",
+            f"ê mấy con chó tập hợp!! **{user_display}** vừa dựng rạp tâm sự công khai nè 🔥 {note_prefix}ae ai rảnh bơi hết vô hóng hớt tiếp chiêu nha, đúng **24 tiếng** nữa là sới này tự bốc hơi vĩnh viễn đó vl!",
+            f"loa loa loa!! **{user_display}** vừa mở sới chung cho cả lò nhảy vô tám nè 📢 {note_prefix}chủ xị xả chuyện trước đi, mấy thằng giời còn lại mang bắp rang bơ vô hóng lẹ trước khi phòng tự nổ sau 24h!",
         ]
         return random.choice(openers)
 
