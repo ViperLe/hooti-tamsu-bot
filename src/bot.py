@@ -325,18 +325,23 @@ class TamSuBot(commands.Bot):
             ),
         }
         if guild.me:
-            overwrites[guild.me] = discord.PermissionOverwrite(
+            gp = guild.me.guild_permissions
+            bot_ow = discord.PermissionOverwrite(
                 view_channel=True,
                 send_messages=True,
                 send_messages_in_threads=True,
                 create_public_threads=True,
                 create_private_threads=True,
-                manage_threads=True,
-                manage_messages=True,
-                manage_channels=True,
                 read_message_history=True,
                 embed_links=True,
             )
+            if gp.manage_channels:
+                bot_ow.manage_channels = True
+            if gp.manage_threads:
+                bot_ow.manage_threads = True
+            if gp.manage_messages:
+                bot_ow.manage_messages = True
+            overwrites[guild.me] = bot_ow
 
         channel = discord.utils.get(guild.text_channels, name=channel_name)
         if channel is None:
@@ -650,8 +655,19 @@ class TamSuBot(commands.Bot):
         try:
             th = self.get_channel(thread_id) or await self.fetch_channel(thread_id)
             if isinstance(th, discord.Thread):
-                await th.delete()
-                logger.info("Đã xóa vĩnh viễn luồng chat 24h: %s", thread_id)
+                try:
+                    await th.delete()
+                    logger.info("Đã xóa vĩnh viễn luồng chat 24h: %s", thread_id)
+                except discord.Forbidden:
+                    # Dự phòng nếu vai trò của Bot chưa có quyền Manage Threads: xóa tin của Bot và đóng/ẩn luồng khỏi cột trái
+                    async for m in th.history(limit=100):
+                        if self.user and m.author.id == self.user.id:
+                            try:
+                                await m.delete()
+                            except Exception:
+                                pass
+                    await th.edit(archived=True)
+                    logger.info("Đã đóng & ẩn luồng chat 24h (thiếu quyền Manage Threads): %s", thread_id)
         except discord.NotFound:
             pass
         except Exception as exc:
