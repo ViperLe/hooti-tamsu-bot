@@ -46,10 +46,10 @@ def build_lobby_embed() -> discord.Embed:
     return embed
 
 
-class PublicConfessModal(discord.ui.Modal, title="📢 Mở Sới Tâm Sự Cùng Mọi Người"):
+class PublicConfessModal(discord.ui.Modal, title="📢 Mở Sới Tâm Sự Chung"):
     topic_input = discord.ui.TextInput(
-        label="Đặt tên sới hoặc nhá hàng câu chuyện (tuỳ chọn)",
-        placeholder="VD: Vừa cãi nhau với bồ cay vãi chưởng / Chuyện đi học hôm nay...",
+        label="Tiêu đề / chuyện mở bát (tuỳ chọn)",
+        placeholder="VD: Nay cãi nhau với bồ cay vãi chưởng / Chuyện đi học...",
         required=False,
         max_length=80,
     )
