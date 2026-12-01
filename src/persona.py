@@ -83,10 +83,22 @@ SAFETY_SETTINGS = [
 
 
 class GeminiPersonaEngine:
-    def __init__(self, api_key: str, preferred_model: str = "gemini-2.5-flash") -> None:
+    def __init__(self, api_key: str, preferred_model: str = "gemini-3-flash-preview") -> None:
         self.api_key = api_key.strip()
+        effective = (
+            "gemini-3-flash-preview"
+            if preferred_model.strip() in ("", "gemini-2.5-flash")
+            else preferred_model.strip()
+        )
         self.models_to_try = list(
-            dict.fromkeys([preferred_model.strip(), "gemini-2.5-flash", "gemini-2.0-flash"])
+            dict.fromkeys(
+                [
+                    effective,
+                    "gemini-3-flash-preview",
+                    "gemini-3.1-flash-lite-preview",
+                    "gemini-3.8-flash",
+                ]
+            )
         )
 
     async def _call_gemini(

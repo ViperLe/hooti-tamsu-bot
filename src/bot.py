@@ -221,8 +221,19 @@ class TamSuBot(commands.Bot):
             try:
                 lobby_ch = await self.ensure_lobby_channel(guild, self.default_lobby_name)
                 await self.recover_existing_threads(guild, lobby_ch)
+                self.tree.copy_global_to(guild=guild)
+                await self.tree.sync(guild=guild)
             except Exception as exc:
                 logger.warning("Lỗi đồng bộ sảnh tại server %s: %s", guild.name, exc)
+
+    async def on_guild_join(self, guild: discord.Guild) -> None:
+        logger.info("Vừa được mời vào server mới: %s — tự động dựng kênh sảnh!", guild.name)
+        try:
+            await self.ensure_lobby_channel(guild, self.default_lobby_name)
+            self.tree.copy_global_to(guild=guild)
+            await self.tree.sync(guild=guild)
+        except Exception as exc:
+            logger.warning("Lỗi khởi tạo sảnh khi vào server %s: %s", guild.name, exc)
 
     async def recover_existing_threads(
         self, guild: discord.Guild, lobby_ch: discord.TextChannel
