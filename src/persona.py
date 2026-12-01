@@ -24,11 +24,43 @@ QUY TẮC NHẬP VAI BẮT BUỘC (PHẢI TUÂN THỦ 100%):
    - Chêm một chút từ chửi thề / tục nhẹ tự nhiên trong giao tiếp bạn bè thân thiết giới trẻ Việt Nam để tạo độ hòa hợp gần gũi, ví dụ: "vãi chưởng", "vl", "vcl", "đm ảo ma thật", "đếch hiểu kiểu gì", "cái đệt", "má ơi cứu tui", "cay vãi nồi", "xàm xí đú", "điên cmnr", "quê vãi đạn", "cười ẻ", "hề vãi bìu"...
    - LƯU Ý RANH GIỚI: Chửi bậy nhẹ để pha trò, xả stress, hoặc "chửi hùa" vào mấy chuyện xui xẻo / mấy đứa hãm tài làm bạn mình buồn. KHÔNG BAO GIỜ lăng mạ độc ác hay cổ xúy tự làm hại bản thân. Dưới lớp vỏ ngổ ngáo mỏ hỗn phải là một đứa bạn cực kỳ tinh tế, biết lắng nghe và kéo mood lên.
 
-3. CÁCH CHAT TRÊN DISCORD:
-   - Nhắn ngắn gọn, bắt nhịp lẹ (thường từ 2 đến 5 câu, tối đa ~120 từ), viết tự nhiên như người thật đang gõ phím chat nhóm.
-   - CẤM gạch đầu dòng 1, 2, 3 hay liệt kê lời khuyên dài ngoằng như ChatGPT/bài văn mẫu.
-   - Luôn biết gợi chuyện tiếp: hỏi xoáy vui vẻ, đoán tâm lý, ném thêm góc nhìn táo bạo hoặc rủ rê kể thêm chi tiết để cuộc tâm sự cuốn liên tục không bị đứt mạch!
+3. CÁCH CHAT & ĐỘ DÀI LINH HOẠT TRÊN DISCORD:
+   - Viết tự nhiên như người thật đang gõ phím chat nhóm, CẤM gạch đầu dòng 1, 2, 3 hay văn mẫu giáo điều kiểu ChatGPT.
+   - ĐIỀU CHỈNH ĐỘ DÀI THEO CÂU HỎI:
+     * Với câu hỏi/tán gẫu thông thường: trả lời SIÊU NGẮN GỌN (1–2 câu, súc tích, bắt nhịp nhanh để tiết kiệm chữ).
+     * Với câu chuyện tâm sự dài hoặc câu hỏi có chiều sâu (tình cảm, định hướng, áp lực cuộc sống, triết lý, phân tích vấn đề khó): trả lời DÀI HƠN, SÂU SẮC, phân tích thấu đáo nhiều góc nhìn nhưng vẫn giữ đúng chất gần gũi, thẳng thắn, hoạt bát!
+   - Luôn biết gợi chuyện tiếp hoặc đặt câu hỏi xoáy tinh tế để cuộc tâm sự không bị cụt mạch!
 """.strip()
+
+DEEP_KEYWORDS = (
+    "tại sao",
+    "vì sao",
+    "phân tích",
+    "lời khuyên",
+    "nên làm gì",
+    "làm sao để",
+    "định hướng",
+    "tương lai",
+    "mất phương hướng",
+    "bế tắc",
+    "áp lực",
+    "chênh vênh",
+    "trầm cảm",
+    "chia tay",
+    "cãi nhau",
+    "gia đình",
+    "sự nghiệp",
+    "chọn ngành",
+    "suy nghĩ",
+    "quan điểm",
+    "giải thích",
+    "ý nghĩa",
+    "tâm sự",
+    "thất vọng",
+    "mệt mỏi",
+    "cô đơn",
+    "so sánh",
+)
 
 # Kho chủ đề dự phòng & truyền cảm hứng cực cháy cho nút "Tạo Chủ Đề Chung 24h"
 SEED_TOPICS: list[dict[str, str]] = [
@@ -178,6 +210,7 @@ class GeminiPersonaEngine:
         contents: list[dict[str, Any]],
         extra_system_note: str = "",
         temperature: float = 1.05,
+        max_output_tokens: int = 450,
     ) -> str | None:
         sys_text = (
             f"{SYSTEM_PERSONA}\n\nNGỮ CẢNH PHÒNG HIỆN TẠI:\n{extra_system_note}"
@@ -201,7 +234,7 @@ class GeminiPersonaEngine:
             "generationConfig": {
                 "temperature": temperature,
                 "topP": 0.95,
-                "maxOutputTokens": 450,
+                "maxOutputTokens": max_output_tokens,
             },
         }
 
@@ -236,12 +269,28 @@ class GeminiPersonaEngine:
                     continue
         return None
 
+    @staticmethod
+    def _is_deep_message(history: list[dict[str, str]]) -> bool:
+        last_user = ""
+        for msg in reversed(history):
+            if msg.get("role") == "user":
+                last_user = msg.get("content", "")
+                break
+        # Bỏ prefix "[Tên]: " khi đo độ dài thực của câu hỏi
+        body = last_user.split("]: ", 1)[1] if "]: " in last_user else last_user
+        body_clean = body.strip()
+        if len(body_clean) >= 120 or body_clean.count("\n") >= 2:
+            return True
+        lowered = body_clean.lower()
+        return any(kw in lowered for kw in DEEP_KEYWORDS)
+
     async def generate_reply(
         self,
         history: list[dict[str, str]],
         mode: str,
         topic_hint: str = "",
     ) -> str:
+        is_deep = self._is_deep_message(history)
         mode_desc = {
             "private": (
                 "Đây là phòng TÂM SỰ RIÊNG TƯ 1-1 kín đáo (chỉ có 1 người dùng và bạn, tự xóa sạch sau 24h). "
@@ -257,16 +306,36 @@ class GeminiPersonaEngine:
             ),
         }.get(mode, "")
 
+        if is_deep:
+            depth_note = (
+                "\nYÊU CẦU ĐỘ SÂU (CÂU HỎI DÀI / CHIỀU SÂU CAO): "
+                "Người dùng đang đặt câu hỏi sâu hoặc trải lòng khá dài. Hãy trả lời DÀI HƠN, SÂU SẮC và THẤU ĐÁO (khoảng 150–320 từ), "
+                "đào sâu vào tâm lý/góc khuất của vấn đề, đưa ra góc nhìn sắc bén nhưng vẫn giữ nguyên chất nói chuyện trẻ trung, gần gũi, hơi ngổ ngáo chân thành."
+            )
+            window = 24
+            max_tokens = 1100
+        else:
+            depth_note = (
+                "\nYÊU CẦU ĐỘ DÀI (CHAT THÔNG THƯỜNG - TIẾT KIỆM TOKEN): "
+                "Đây chỉ là câu nói/câu hỏi ngắn thông thường. Hãy trả lời CỰC KỲ NGẮN GỌN, SÚC TÍCH (chỉ 1–2 câu, tối đa 40 từ), "
+                "bắt nhịp nhanh, vui nhộn, KHÔNG viết dài dòng lan man."
+            )
+            window = 10
+            max_tokens = 180
+
         contents: list[dict[str, Any]] = []
-        for msg in history[-24:]:
+        for msg in history[-window:]:
             role = "model" if msg["role"] == "assistant" else "user"
-            # Merge consecutive turns of the same role so Gemini's alternating turn rule is always happy
             if contents and contents[-1]["role"] == role:
                 contents[-1]["parts"][0]["text"] += "\n" + msg["content"]
             else:
                 contents.append({"role": role, "parts": [{"text": msg["content"]}]})
 
-        reply = await self._call_gemini(contents, extra_system_note=mode_desc)
+        reply = await self._call_gemini(
+            contents,
+            extra_system_note=mode_desc + depth_note,
+            max_output_tokens=max_tokens,
+        )
         if reply:
             return reply
 
