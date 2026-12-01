@@ -83,8 +83,25 @@ SAFETY_SETTINGS = [
 
 
 class GeminiPersonaEngine:
-    def __init__(self, api_key: str, preferred_model: str = "gemini-3-flash-preview") -> None:
+    """Supports OpenAI GPT (primary when OPENAI_API_KEY has credit) with seamless fallback to Gemini."""
+
+    def __init__(
+        self,
+        api_key: str,
+        preferred_model: str = "gemini-3-flash-preview",
+        openai_api_key: str = "",
+        openai_model: str = "gpt-4.1-mini",
+    ) -> None:
         self.api_key = api_key.strip()
+        self.openai_api_key = openai_api_key.strip()
+        # Cho phép truyền key sk-... trực tiếp vào GEMINI_API_KEY nếu cần
+        if not self.openai_api_key and self.api_key.startswith("sk-"):
+            self.openai_api_key = self.api_key
+            self.api_key = ""
+
+        self.openai_models = list(
+            dict.fromkeys([openai_model.strip() or "gpt-4.1-mini", "gpt-4.1-mini", "gpt-4o-mini"])
+        )
         effective = (
             "gemini-3-flash-preview"
             if preferred_model.strip() in ("", "gemini-2.5-flash")
@@ -101,20 +118,81 @@ class GeminiPersonaEngine:
             )
         )
 
+    async def _call_openai(
+        self,
+        contents: list[dict[str, Any]],
+        sys_text: str,
+        temperature: float = 1.0,
+    ) -> str | None:
+        if not self.openai_api_key or "YOUR_OPENAI_API_KEY" in self.openai_api_key:
+            return None
+
+        messages: list[dict[str, str]] = [{"role": "system", "content": sys_text}]
+        for turn in contents:
+            role = "assistant" if turn.get("role") == "model" else "user"
+            parts = turn.get("parts") or []
+            txt = "".join(p.get("text", "") for p in parts).strip()
+            if txt:
+                messages.append({"role": role, "content": txt})
+
+        headers = {
+            "Authorization": f"Bearer {self.openai_api_key}",
+            "Content-Type": "application/json",
+        }
+        timeout = aiohttp.ClientTimeout(total=25)
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            for model_name in self.openai_models:
+                payload = {
+                    "model": model_name,
+                    "messages": messages,
+                    "temperature": min(temperature, 1.1),
+                    "max_tokens": 450,
+                }
+                try:
+                    async with session.post(
+                        "https://api.openai.com/v1/chat/completions", json=payload
+                    ) as resp:
+                        data = await resp.json()
+                        if resp.status != 200:
+                            logger.warning(
+                                "OpenAI model %s trả lỗi %d: %s",
+                                model_name,
+                                resp.status,
+                                str(data)[:180],
+                            )
+                            if resp.status in (401, 429):
+                                break
+                            continue
+                        choices = data.get("choices") or []
+                        if choices:
+                            text = str((choices[0].get("message") or {}).get("content") or "").strip()
+                            if text:
+                                return text
+                except Exception as exc:
+                    logger.warning("Lỗi kết nối OpenAI (%s): %s", model_name, exc)
+                    continue
+        return None
+
     async def _call_gemini(
         self,
         contents: list[dict[str, Any]],
         extra_system_note: str = "",
         temperature: float = 1.05,
     ) -> str | None:
-        if not self.api_key or "YOUR_GEMINI_API_KEY" in self.api_key:
-            return None
-
         sys_text = (
             f"{SYSTEM_PERSONA}\n\nNGỮ CẢNH PHÒNG HIỆN TẠI:\n{extra_system_note}"
             if extra_system_note
             else SYSTEM_PERSONA
         )
+
+        # Ưu tiên gọi OpenAI GPT trước nếu đã cấu hình OPENAI_API_KEY
+        if self.openai_api_key:
+            gpt_reply = await self._call_openai(contents, sys_text=sys_text, temperature=temperature)
+            if gpt_reply:
+                return gpt_reply
+
+        if not self.api_key or "YOUR_GEMINI_API_KEY" in self.api_key:
+            return None
 
         payload = {
             "systemInstruction": {"parts": [{"text": sys_text}]},

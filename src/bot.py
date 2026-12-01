@@ -718,12 +718,19 @@ def create_bot_from_env(max_run_minutes: Optional[int] = None) -> tuple[TamSuBot
     load_dotenv(ROOT_DIR / ".env")
     token = os.getenv("DISCORD_BOT_TOKEN", "").strip()
     gemini_key = os.getenv("GEMINI_API_KEY", "").strip()
-    gemini_model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip()
+    gemini_model = os.getenv("GEMINI_MODEL", "gemini-3-flash-preview").strip()
+    openai_key = os.getenv("OPENAI_API_KEY", "").strip()
+    openai_model = os.getenv("OPENAI_MODEL", "gpt-4.1-mini").strip()
     lobby_name = os.getenv("LOBBY_CHANNEL_NAME", "goc-tam-su").strip()
     ttl_hours = float(os.getenv("SESSION_TTL_HOURS", "24"))
 
     store = SessionStore(DB_PATH)
-    ai = GeminiPersonaEngine(api_key=gemini_key, preferred_model=gemini_model)
+    ai = GeminiPersonaEngine(
+        api_key=gemini_key,
+        preferred_model=gemini_model,
+        openai_api_key=openai_key,
+        openai_model=openai_model,
+    )
     bot = TamSuBot(
         store=store,
         ai=ai,
