@@ -405,85 +405,92 @@ class TamSuBot(commands.Bot):
             return
 
         await interaction.response.defer(ephemeral=True)
-        user_name = interaction.user.display_name[:25]
+        try:
+            user_name = interaction.user.display_name[:25]
 
-        if mode == "private":
-            thread_name = f"🔒 Tâm sự kín • {user_name}"
-            thread = await interaction.channel.create_thread(
-                name=thread_name[:95],
-                type=discord.ChannelType.private_thread,
-                auto_archive_duration=1440,
-                invitable=False,
-                reason=f"Phòng tâm sự kín 24h của {interaction.user}",
-            )
-            await thread.add_user(interaction.user)
-            expires_at = self.store.create_session(
-                thread_id=thread.id,
-                guild_id=interaction.guild.id,
-                lobby_channel_id=interaction.channel.id,
-                owner_id=interaction.user.id,
-                mode="private",
-                ttl_seconds=self.ttl_seconds,
-                topic_title=custom_note,
-            )
-            welcome = await self.ai.generate_welcome_message(
-                mode="private", user_display=user_name, custom_note=custom_note
-            )
-            header = (
-                f"👋 {interaction.user.mention} — **PHÒNG TÂM SỰ KÍN 1-1**\n"
-                f"⏳ *Phòng này sẽ tự động hủy diệt hoàn toàn vào <t:{expires_at}:R> (<t:{expires_at}:t>)*\n"
-                f"────────────────────────\n{welcome}"
-            )
-            self.store.add_message(thread.id, "assistant", welcome)
-            await thread.send(header, view=ThreadActionView(self))
+            if mode == "private":
+                thread_name = f"🔒 Tâm sự kín • {user_name}"
+                thread = await interaction.channel.create_thread(
+                    name=thread_name[:95],
+                    type=discord.ChannelType.private_thread,
+                    auto_archive_duration=1440,
+                    invitable=False,
+                    reason=f"Phòng tâm sự kín 24h của {interaction.user}",
+                )
+                await thread.add_user(interaction.user)
+                expires_at = self.store.create_session(
+                    thread_id=thread.id,
+                    guild_id=interaction.guild.id,
+                    lobby_channel_id=interaction.channel.id,
+                    owner_id=interaction.user.id,
+                    mode="private",
+                    ttl_seconds=self.ttl_seconds,
+                    topic_title=custom_note,
+                )
+                welcome = self.ai.instant_welcome_message(
+                    mode="private", user_display=user_name, custom_note=custom_note
+                )
+                header = (
+                    f"👋 {interaction.user.mention} — **PHÒNG TÂM SỰ KÍN 1-1**\n"
+                    f"⏳ *Phòng này sẽ tự động hủy diệt hoàn toàn vào <t:{expires_at}:R> (<t:{expires_at}:t>)*\n"
+                    f"────────────────────────\n{welcome}"
+                )
+                self.store.add_message(thread.id, "assistant", welcome)
+                await thread.send(header, view=ThreadActionView(self))
+                await interaction.followup.send(
+                    f"🔒 Đã mở phòng kín 1-1 cho bồ rồi nè, nhảy vô đây lẹ đi 👉 {thread.mention} *(Tự xóa sau 24h)*",
+                    ephemeral=True,
+                )
+            else:
+                short_topic = custom_note[:45] if custom_note else f"Sới của {user_name}"
+                thread_name = f"📢 Tâm sự • {short_topic}"
+                thread = await interaction.channel.create_thread(
+                    name=thread_name[:95],
+                    type=discord.ChannelType.public_thread,
+                    auto_archive_duration=1440,
+                    reason=f"Phòng tâm sự công khai 24h của {interaction.user}",
+                )
+                await thread.add_user(interaction.user)
+                expires_at = self.store.create_session(
+                    thread_id=thread.id,
+                    guild_id=interaction.guild.id,
+                    lobby_channel_id=interaction.channel.id,
+                    owner_id=interaction.user.id,
+                    mode="public",
+                    ttl_seconds=self.ttl_seconds,
+                    topic_title=custom_note,
+                )
+
+                note_line = f"> 💬 *{custom_note}*\n" if custom_note else ""
+                invite_embed = discord.Embed(
+                    description=(
+                        f"📢 **{interaction.user.mention}** vừa dựng sới tâm sự chung: {thread.mention}\n"
+                        f"{note_line}"
+                        f"⏳ Tự bốc hơi <t:{expires_at}:R> — Bấm vào tên luồng để nhảy vô tám chung!"
+                    ),
+                    color=0x2EC4B6,
+                )
+                invite_msg = await interaction.channel.send(embed=invite_embed)
+                self.store.update_lobby_invite_msg(thread.id, invite_msg.id)
+
+                welcome = self.ai.instant_welcome_message(
+                    mode="public", user_display=user_name, custom_note=custom_note
+                )
+                header = (
+                    f"📢 **SỚI TÂM SỰ CHUNG** (Chủ xị: {interaction.user.mention})\n"
+                    f"⏳ *Tự động bay màu sạch sẽ vào <t:{expires_at}:R> (<t:{expires_at}:t>)*\n"
+                    f"────────────────────────\n{welcome}"
+                )
+                self.store.add_message(thread.id, "assistant", welcome)
+                await thread.send(header, view=ThreadActionView(self))
+                await interaction.followup.send(
+                    f"📢 Lên sóng rồi nha ní ơi! Cả server đều vô tám chung được tại đây 👉 {thread.mention}",
+                    ephemeral=True,
+                )
+        except Exception as exc:
+            logger.exception("Lỗi tạo luồng tâm sự (%s): %s", mode, exc)
             await interaction.followup.send(
-                f"🔒 Đã mở phòng kín 1-1 cho bồ rồi nè, nhảy vô đây lẹ đi 👉 {thread.mention} *(Tự xóa sau 24h)*",
-                ephemeral=True,
-            )
-        else:
-            short_topic = custom_note[:45] if custom_note else f"Sới của {user_name}"
-            thread_name = f"📢 Tâm sự • {short_topic}"
-            thread = await interaction.channel.create_thread(
-                name=thread_name[:95],
-                type=discord.ChannelType.public_thread,
-                auto_archive_duration=1440,
-                reason=f"Phòng tâm sự công khai 24h của {interaction.user}",
-            )
-            await thread.add_user(interaction.user)
-            expires_at = self.store.create_session(
-                thread_id=thread.id,
-                guild_id=interaction.guild.id,
-                lobby_channel_id=interaction.channel.id,
-                owner_id=interaction.user.id,
-                mode="public",
-                ttl_seconds=self.ttl_seconds,
-                topic_title=custom_note,
-            )
-
-            note_line = f"> 💬 *{custom_note}*\n" if custom_note else ""
-            invite_embed = discord.Embed(
-                description=(
-                    f"📢 **{interaction.user.mention}** vừa dựng sới tâm sự chung: {thread.mention}\n"
-                    f"{note_line}"
-                    f"⏳ Tự bốc hơi <t:{expires_at}:R> — Bấm vào tên luồng để nhảy vô tám chung!"
-                ),
-                color=0x2EC4B6,
-            )
-            invite_msg = await interaction.channel.send(embed=invite_embed)
-            self.store.update_lobby_invite_msg(thread.id, invite_msg.id)
-
-            welcome = await self.ai.generate_welcome_message(
-                mode="public", user_display=user_name, custom_note=custom_note
-            )
-            header = (
-                f"📢 **SỚI TÂM SỰ CHUNG** (Chủ xị: {interaction.user.mention})\n"
-                f"⏳ *Tự động bay màu sạch sẽ vào <t:{expires_at}:R> (<t:{expires_at}:t>)*\n"
-                f"────────────────────────\n{welcome}"
-            )
-            self.store.add_message(thread.id, "assistant", welcome)
-            await thread.send(header, view=ThreadActionView(self))
-            await interaction.followup.send(
-                f"📢 Lên sóng rồi nha ní ơi! Cả server đều vô tám chung được tại đây 👉 {thread.mention}",
+                f"⚠️ Úi có lỗi khi mở phòng (`{type(exc).__name__}: {exc}`). Kiểm tra lại quyền tạo luồng của Bot nha ní!",
                 ephemeral=True,
             )
 
@@ -497,50 +504,58 @@ class TamSuBot(commands.Bot):
             return
 
         await interaction.response.defer(ephemeral=True)
-        avoid = self.store.recent_topic_titles(interaction.guild.id)
-        topic = await self.ai.generate_random_topic(avoid_titles=avoid)
-        title = topic["title"]
-        opener = topic["opener"]
+        try:
+            avoid = self.store.recent_topic_titles(interaction.guild.id)
+            # Chọn chủ đề siêu tốc (<50ms) để không bao giờ bị timeout nút bấm Discord!
+            topic = await self.ai.generate_random_topic(avoid_titles=avoid, fast_only=True)
+            title = topic["title"]
+            opener = topic["opener"]
 
-        thread = await interaction.channel.create_thread(
-            name=f"🎲 Chủ đề 24h • {title}"[:95],
-            type=discord.ChannelType.public_thread,
-            auto_archive_duration=1440,
-            reason=f"Chủ đề chung 24h khởi tạo bởi {interaction.user}",
-        )
-        await thread.add_user(interaction.user)
-        expires_at = self.store.create_session(
-            thread_id=thread.id,
-            guild_id=interaction.guild.id,
-            lobby_channel_id=interaction.channel.id,
-            owner_id=interaction.user.id,
-            mode="topic",
-            ttl_seconds=self.ttl_seconds,
-            topic_title=title,
-        )
+            thread = await interaction.channel.create_thread(
+                name=f"🎲 Chủ đề 24h • {title}"[:95],
+                type=discord.ChannelType.public_thread,
+                auto_archive_duration=1440,
+                reason=f"Chủ đề chung 24h khởi tạo bởi {interaction.user}",
+            )
+            await thread.add_user(interaction.user)
+            expires_at = self.store.create_session(
+                thread_id=thread.id,
+                guild_id=interaction.guild.id,
+                lobby_channel_id=interaction.channel.id,
+                owner_id=interaction.user.id,
+                mode="topic",
+                ttl_seconds=self.ttl_seconds,
+                topic_title=title,
+            )
 
-        invite_embed = discord.Embed(
-            description=(
-                f"🎲 **CHỦ ĐỀ CHUNG 24H MỚI LÊN SÓNG:** {thread.mention}\n"
-                f"> 🔥 **{title}** (Khởi động bởi {interaction.user.mention})\n"
-                f"⏳ Tự xóa sổ <t:{expires_at}:R> — Nhảy vô chém gió lẹ mấy con giời!"
-            ),
-            color=0xFF9F1C,
-        )
-        invite_msg = await interaction.channel.send(embed=invite_embed)
-        self.store.update_lobby_invite_msg(thread.id, invite_msg.id)
+            invite_embed = discord.Embed(
+                description=(
+                    f"🎲 **CHỦ ĐỀ CHUNG 24H MỚI LÊN SÓNG:** {thread.mention}\n"
+                    f"> 🔥 **{title}** (Khởi động bởi {interaction.user.mention})\n"
+                    f"⏳ Tự xóa sổ <t:{expires_at}:R> — Nhảy vô chém gió lẹ mấy con giời!"
+                ),
+                color=0xFF9F1C,
+            )
+            invite_msg = await interaction.channel.send(embed=invite_embed)
+            self.store.update_lobby_invite_msg(thread.id, invite_msg.id)
 
-        header = (
-            f"🔥 **CHỦ ĐỀ CHUNG 24H: {title.upper()}** (Người bấm nút: {interaction.user.mention})\n"
-            f"⏳ *Đoạn chat này sẽ tự xóa vĩnh viễn vào <t:{expires_at}:R> (<t:{expires_at}:t>)*\n"
-            f"────────────────────────\n{opener}"
-        )
-        self.store.add_message(thread.id, "assistant", opener)
-        await thread.send(header, view=ThreadActionView(self))
-        await interaction.followup.send(
-            f"🎲 Đã tung chủ đề **{title}** cho cả hội rồi nè! Vào mở bát câu đầu đi ní 👉 {thread.mention}",
-            ephemeral=True,
-        )
+            header = (
+                f"🔥 **CHỦ ĐỀ CHUNG 24H: {title.upper()}** (Người bấm nút: {interaction.user.mention})\n"
+                f"⏳ *Đoạn chat này sẽ tự xóa vĩnh viễn vào <t:{expires_at}:R> (<t:{expires_at}:t>)*\n"
+                f"────────────────────────\n{opener}"
+            )
+            self.store.add_message(thread.id, "assistant", opener)
+            await thread.send(header, view=ThreadActionView(self))
+            await interaction.followup.send(
+                f"🎲 Đã tung chủ đề **{title}** cho cả hội rồi nè! Vào mở bát câu đầu đi ní 👉 {thread.mention}",
+                ephemeral=True,
+            )
+        except Exception as exc:
+            logger.exception("Lỗi tạo chủ đề chung: %s", exc)
+            await interaction.followup.send(
+                f"⚠️ Úi có lỗi khi tạo chủ đề (`{type(exc).__name__}: {exc}`). Thử bấm lại phát nữa nha ní!",
+                ephemeral=True,
+            )
 
     async def on_message(self, message: discord.Message) -> None:
         if message.guild and self.store.is_lobby_channel(message.channel.id):

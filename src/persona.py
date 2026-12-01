@@ -135,16 +135,16 @@ class GeminiPersonaEngine:
             dict.fromkeys([openai_model.strip() or "gpt-4.1-mini", "gpt-4.1-mini", "gpt-4o-mini"])
         )
         effective = (
-            "gemini-3-flash-preview"
-            if preferred_model.strip() in ("", "gemini-2.5-flash")
+            "gemini-3.1-flash-lite-preview"
+            if preferred_model.strip() in ("", "gemini-2.5-flash", "gemini-3-flash-preview")
             else preferred_model.strip()
         )
         self.models_to_try = list(
             dict.fromkeys(
                 [
                     effective,
-                    "gemini-3-flash-preview",
                     "gemini-3.1-flash-lite-preview",
+                    "gemini-3-flash-preview",
                     "gemini-3.8-flash",
                 ]
             )
@@ -248,7 +248,7 @@ class GeminiPersonaEngine:
             else self.models_to_try
         )
 
-        timeout = aiohttp.ClientTimeout(total=35)
+        timeout = aiohttp.ClientTimeout(total=12 if prefer_fast_lite else 18)
         async with aiohttp.ClientSession(timeout=timeout) as session:
             for model_name in ordered_models:
                 url = (
@@ -367,7 +367,13 @@ class GeminiPersonaEngine:
             "Quăng lại câu vừa nãy phát nữa coi, bổn gia đang hóng căng đét nè!"
         )
 
-    async def generate_random_topic(self, avoid_titles: list[str] | None = None) -> dict[str, str]:
+    async def generate_random_topic(
+        self, avoid_titles: list[str] | None = None, fast_only: bool = False
+    ) -> dict[str, str]:
+        if fast_only:
+            pool = [t for t in SEED_TOPICS if t["title"] not in (avoid_titles or [])] or SEED_TOPICS
+            return random.choice(pool)
+
         avoid_str = ", ".join((avoid_titles or [])[:10])
         prompt = (
             "Hãy nghĩ ra MỘT chủ đề tán gẫu / tâm sự / tranh luận siêu cuốn, độc lạ, hài hước hoặc sâu sắc "
@@ -395,35 +401,20 @@ class GeminiPersonaEngine:
         pool = [t for t in SEED_TOPICS if t["title"] not in (avoid_titles or [])] or SEED_TOPICS
         return random.choice(pool)
 
+    def instant_welcome_message(self, mode: str, user_display: str, custom_note: str = "") -> str:
+        if mode == "private":
+            openers = [
+                f"Yo **{user_display}**!! Cửa khóa chốt cài hết rồi nha ní ơi 🔒 Phòng này chỉ có tui với bồ thôi, đếch ma nào trong server dòm vô được đâu mà đúng **24 tiếng** nữa là nó tự nổ tung bay màu sạch dấu vết luôn! Nào, đang cay cú vụ gì hay suy tình chuyện gì xả lẹ ra đây bổn gia nghe hết coi!",
+                f"Alo **{user_display}** lên sóng phòng kín 1-1 nè 🔒 Không ai đọc lén được đâu ní ơi, 24h nữa là tự hủy không còn một mảnh vụn! Có chuyện gì ngứa miệng hay nặng lòng quăng thẳng ra đây tui tiếp chiêu hết!",
+                f"Chào mừng **{user_display}** tới phòng xưng tội 1-1 của chuyên gia tâm lý hệ mỏ hỗn 😎 Kín bưng 100%, 24 tiếng tự bay màu — nay có drama gì hay tâm trạng đang kiểu gì xả lẹ đi bồ tèo!",
+            ]
+            return random.choice(openers)
+        note_prefix = f"Chủ đề mở bát: *{custom_note}* — " if custom_note else ""
+        openers = [
+            f"Ê cả lò ơi tập hợp!! **{user_display}** vừa dựng rạp tâm sự công khai nè 🔥 {note_prefix}Bà con ai rảnh bơi hết vô hóng hớt tiếp chiêu nha, đúng **24 tiếng** nữa là sới này tự bốc hơi vĩnh viễn đó vcl!",
+            f"Loa loa loa!! **{user_display}** vừa mở sới tâm sự chung cho cả server nhảy vô tám nè 📢 {note_prefix}Chủ xị xả chuyện trước đi, mấy ní còn lại mang bắp rang bơ vô hóng lẹ trước khi phòng tự nổ sau 24h!",
+        ]
+        return random.choice(openers)
+
     async def generate_welcome_message(self, mode: str, user_display: str, custom_note: str = "") -> str:
-        if mode == "private":
-            prompt = (
-                f"Người dùng '{user_display}' vừa bấm nút mở phòng Tâm Sự Riêng Tư 1-1 với bạn "
-                f"{f'(chủ đề họ nhá hàng: {custom_note})' if custom_note else ''}. "
-                "Hãy chào họ một câu cực ngầu, ngổ ngáo, lầy lội, nhắc nhẹ là phòng kín bưng không ma nào thấy được và 24 tiếng nữa là tự hủy sạch dấu vết nên cứ xả láng đi!"
-            )
-        else:
-            prompt = (
-                f"Người dùng '{user_display}' vừa bấm nút mở sới Tâm Sự Công Khai cho cả server cùng vào tám "
-                f"{f'với mở bài: {custom_note}' if custom_note else ''}. "
-                "Hãy tung hô mở màn cực cháy, rủ rê chủ xị xả chuyện và ngoắc mấy anh em trong server nhảy vào hóng chung trước khi phòng tự bay màu sau 24h!"
-            )
-
-        reply = await self._call_gemini(
-            contents=[{"role": "user", "parts": [{"text": prompt}]}],
-            temperature=1.1,
-        )
-        if reply:
-            return reply
-
-        if mode == "private":
-            return (
-                f"Yo **{user_display}**!! Cửa khóa chốt cài hết rồi nha ní ơi 🔒 Phòng này chỉ có tui với bồ thôi, "
-                "đếch ma nào trong server dòm vô được đâu mà đúng **24 tiếng** nữa là nó cũng tự nổ tung bay màu sạch dấu vết luôn! "
-                "Nào, đang cay cú vụ gì hay suy tình chuyện gì xả lẹ ra đây bổn gia nghe hết coi!"
-            )
-        return (
-            f"Ê cả lò ơi tập hợp!! **{user_display}** vừa dựng rạp tâm sự công khai nè 🔥 "
-            f"{f'Chủ đề mở bát: *{custom_note}* — ' if custom_note else ''}"
-            "Bà con ai rảnh bơi hết vô hóng hớt tiếp chiêu nha, đúng **24 tiếng** nữa là sới này tự bốc hơi vĩnh viễn đó vcl!"
-        )
+        return self.instant_welcome_message(mode, user_display, custom_note)
