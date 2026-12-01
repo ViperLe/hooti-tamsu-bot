@@ -211,6 +211,8 @@ class GeminiPersonaEngine:
         extra_system_note: str = "",
         temperature: float = 1.05,
         max_output_tokens: int = 450,
+        thinking_budget: int = 0,
+        prefer_fast_lite: bool = False,
     ) -> str | None:
         sys_text = (
             f"{SYSTEM_PERSONA}\n\nNGỮ CẢNH PHÒNG HIỆN TẠI:\n{extra_system_note}"
@@ -227,20 +229,28 @@ class GeminiPersonaEngine:
         if not self.api_key or "YOUR_GEMINI_API_KEY" in self.api_key:
             return None
 
+        gen_cfg: dict[str, Any] = {
+            "temperature": temperature,
+            "topP": 0.95,
+            "maxOutputTokens": max_output_tokens,
+            "thinkingConfig": {"thinkingBudget": thinking_budget},
+        }
         payload = {
             "systemInstruction": {"parts": [{"text": sys_text}]},
             "contents": contents,
             "safetySettings": SAFETY_SETTINGS,
-            "generationConfig": {
-                "temperature": temperature,
-                "topP": 0.95,
-                "maxOutputTokens": max_output_tokens,
-            },
+            "generationConfig": gen_cfg,
         }
 
-        timeout = aiohttp.ClientTimeout(total=25)
+        ordered_models = (
+            ["gemini-3.1-flash-lite-preview", "gemini-3-flash-preview", "gemini-3.8-flash"]
+            if prefer_fast_lite
+            else self.models_to_try
+        )
+
+        timeout = aiohttp.ClientTimeout(total=35)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            for model_name in self.models_to_try:
+            for model_name in ordered_models:
                 url = (
                     f"https://generativelanguage.googleapis.com/v1beta/models/"
                     f"{model_name}:generateContent?key={self.api_key}"
@@ -261,11 +271,18 @@ class GeminiPersonaEngine:
                         if not candidates:
                             continue
                         parts = (candidates[0].get("content") or {}).get("parts") or []
-                        text = "".join(p.get("text", "") for p in parts).strip()
+                        text = "".join(
+                            p.get("text", "") for p in parts if not p.get("thought")
+                        ).strip()
                         if text:
                             return text
                 except Exception as exc:
-                    logger.warning("Lỗi kết nối Gemini (%s): %s", model_name, exc)
+                    logger.warning(
+                        "Lỗi kết nối Gemini (%s): %s %s",
+                        model_name,
+                        type(exc).__name__,
+                        exc,
+                    )
                     continue
         return None
 
@@ -313,7 +330,9 @@ class GeminiPersonaEngine:
                 "đào sâu vào tâm lý/góc khuất của vấn đề, đưa ra góc nhìn sắc bén nhưng vẫn giữ nguyên chất nói chuyện trẻ trung, gần gũi, hơi ngổ ngáo chân thành."
             )
             window = 24
-            max_tokens = 1100
+            max_tokens = 1800
+            thinking_budget = 512
+            prefer_fast = False
         else:
             depth_note = (
                 "\nYÊU CẦU ĐỘ DÀI (CHAT THÔNG THƯỜNG - TIẾT KIỆM TOKEN): "
@@ -322,6 +341,8 @@ class GeminiPersonaEngine:
             )
             window = 10
             max_tokens = 180
+            thinking_budget = 0
+            prefer_fast = True
 
         contents: list[dict[str, Any]] = []
         for msg in history[-window:]:
@@ -335,6 +356,8 @@ class GeminiPersonaEngine:
             contents,
             extra_system_note=mode_desc + depth_note,
             max_output_tokens=max_tokens,
+            thinking_budget=thinking_budget,
+            prefer_fast_lite=prefer_fast,
         )
         if reply:
             return reply
